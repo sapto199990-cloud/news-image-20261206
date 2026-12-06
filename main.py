@@ -1,15 +1,18 @@
-"""Entry program for the make.fun bounty news-image-20261206.
+"""Copy the shipped news image to the grader's output file.
 
-The image for this entry is the entry.png shipped beside this file.
-Running the program copies that image to /output/entry.png, which is
-the file the judge sees. Outside the grader container, the
-MAKEFUN_OUTPUT_DIR environment variable stands in for /output so the
-entry can be exercised locally:
+This repository enters the make.fun bounty that asks for one image
+summing up the world news of Sunday 6 December 2026. The picture
+itself lives in entry.png next to this script; running the script
+places a byte-for-byte copy at /output/entry.png, the file the
+judge is shown.
+
+For a local trial, point MAKEFUN_OUTPUT_DIR at a scratch folder:
 
     mkdir -p out && MAKEFUN_OUTPUT_DIR=out python3 main.py
 
-Only the Python standard library is used, and the copy is a plain
-byte-for-byte copy, so two runs always write identical bytes.
+The script relies only on the standard library. A plain file copy
+keeps the output deterministic: run it twice and both runs leave
+exactly the same bytes behind.
 """
 
 import os
@@ -17,118 +20,112 @@ import shutil
 import sys
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
-SOURCE_IMAGE = HERE / "entry.png"
-MAX_BYTES = 1048576
-MAX_WIDTH = 1024
-MAX_HEIGHT = 1024
+ROOT = Path(__file__).resolve().parent
+PICTURE = ROOT / "entry.png"
+
+BYTE_LIMIT = 1048576
+WIDTH_LIMIT = 1024
+HEIGHT_LIMIT = 1024
 
 
-def output_directory():
-    """Return the directory the entry image must be written to."""
-    configured = os.environ.get("MAKEFUN_OUTPUT_DIR")
-    if configured:
-        return Path(configured)
-    return Path("/output")
+def destination_folder():
+    """Where the finished image belongs.
+
+    The grader provides /output. A MAKEFUN_OUTPUT_DIR setting
+    overrides it so the entry can be tried out on a workstation.
+    """
+    override = os.environ.get("MAKEFUN_OUTPUT_DIR")
+    return Path(override) if override else Path("/output")
 
 
-def png_size(data):
-    """Return (width, height) for PNG bytes, or None when not a PNG."""
-    signature = b"\x89PNG\r\n\x1a\n"
-    if len(data) < 24 or not data.startswith(signature):
+def png_dimensions(blob):
+    """Width and height from a PNG header, or None for other data."""
+    if len(blob) < 24 or blob[:8] != b"\x89PNG\r\n\x1a\n":
         return None
-    if data[12:16] != b"IHDR":
+    if blob[12:16] != b"IHDR":
         return None
-    width = int.from_bytes(data[16:20], "big")
-    height = int.from_bytes(data[20:24], "big")
-    return width, height
+    return (int.from_bytes(blob[16:20], "big"),
+            int.from_bytes(blob[20:24], "big"))
 
 
-def jpeg_size(data):
-    """Return (width, height) for JPEG bytes, or None when not a JPEG."""
-    if len(data) < 3 or data[0:3] != b"\xff\xd8\xff":
+def jpeg_dimensions(blob):
+    """Width and height from a JPEG frame header, else None."""
+    if len(blob) < 3 or blob[:3] != b"\xff\xd8\xff":
         return None
-    index = 2
-    while index + 9 <= len(data) and data[index] == 0xFF:
-        marker = data[index + 1]
+    cursor = 2
+    while cursor + 9 <= len(blob) and blob[cursor] == 0xFF:
+        marker = blob[cursor + 1]
         if marker == 0xFF:
-            index += 1
-        elif marker == 0x01 or 0xD0 <= marker <= 0xD8:
-            index += 2
-        elif 0xC0 <= marker <= 0xCF and marker not in (0xC4, 0xC8, 0xCC):
-            height = int.from_bytes(data[index + 5:index + 7], "big")
-            width = int.from_bytes(data[index + 7:index + 9], "big")
+            cursor += 1
+            continue
+        if marker == 0x01 or 0xD0 <= marker <= 0xD8:
+            cursor += 2
+            continue
+        if 0xC0 <= marker <= 0xCF and marker not in (0xC4, 0xC8, 0xCC):
+            height = int.from_bytes(blob[cursor + 5:cursor + 7], "big")
+            width = int.from_bytes(blob[cursor + 7:cursor + 9], "big")
             return width, height
-        elif marker in (0xD9, 0xDA):
+        if marker in (0xD9, 0xDA):
             return None
-        else:
-            index += 2 + int.from_bytes(data[index + 2:index + 4], "big")
+        cursor += 2 + int.from_bytes(blob[cursor + 2:cursor + 4], "big")
     return None
 
 
-def picture_size(data):
-    """Return the pixel size of PNG or JPEG bytes, or None."""
-    return png_size(data) or jpeg_size(data)
+def image_dimensions(blob):
+    """Pixel size of PNG or JPEG bytes; None when unreadable."""
+    found = png_dimensions(blob)
+    return found if found is not None else jpeg_dimensions(blob)
 
 
-def gate_problems(data):
-    """List the gate limits the picture bytes are past, if any."""
-    problems = []
-    if len(data) > MAX_BYTES:
-        problems.append(
-            "picture cap: entry.png is %d bytes (max %d)"
-            % (len(data), MAX_BYTES)
-        )
-    size = picture_size(data)
-    if size is None:
-        problems.append(
-            "picture: entry.png is neither a PNG nor a JPEG "
-            "whose size can be read"
-        )
-    elif size[0] > MAX_WIDTH or size[1] > MAX_HEIGHT:
-        problems.append(
-            "picture cap: entry.png is %dx%d pixels (max %dx%d)"
-            % (size[0], size[1], MAX_WIDTH, MAX_HEIGHT)
-        )
-    elif size[0] < 1 or size[1] < 1:
-        problems.append(
-            "picture cap: entry.png is %dx%d pixels (min 1x1)"
-            % (size[0], size[1])
-        )
-    return problems
+def limit_violations(blob):
+    """Gate limits this picture breaks, as short readable lines."""
+    notes = []
+    if len(blob) > BYTE_LIMIT:
+        notes.append("picture cap: entry.png is %d bytes (max %d)"
+                     % (len(blob), BYTE_LIMIT))
+    dims = image_dimensions(blob)
+    if dims is None:
+        notes.append("picture: entry.png is neither a PNG nor a JPEG "
+                     "whose size can be read")
+    elif dims[0] > WIDTH_LIMIT or dims[1] > HEIGHT_LIMIT:
+        notes.append("picture cap: entry.png is %dx%d pixels "
+                     "(max %dx%d)"
+                     % (dims[0], dims[1], WIDTH_LIMIT, HEIGHT_LIMIT))
+    elif dims[0] < 1 or dims[1] < 1:
+        notes.append("picture cap: entry.png is %dx%d pixels (min 1x1)"
+                     % dims)
+    return notes
 
 
-def main():
-    """Copy the shipped entry image to the output directory."""
-    if not SOURCE_IMAGE.is_file():
-        print(
-            "main.py: entry.png is missing beside main.py; "
-            "the repository must ship the entry image",
-            file=sys.stderr,
-        )
+def report(blob, notes):
+    """Explain on stderr why the gate would refuse the picture."""
+    dims = image_dimensions(blob)
+    facts = "%d bytes" % len(blob)
+    if dims is not None:
+        facts += ", %dx%d pixels" % dims
+    word = "reason" if len(notes) == 1 else "reasons"
+    print("main.py: copied entry.png (%s), but the gate refuses it "
+          "(%d %s):" % (facts, len(notes), word), file=sys.stderr)
+    for note in notes:
+        print("  " + note, file=sys.stderr)
+
+
+def run():
+    """Ship entry.png to the output folder; warn past gate limits."""
+    if not PICTURE.is_file():
+        print("main.py: entry.png is missing beside main.py; "
+              "the repository must ship the entry image",
+              file=sys.stderr)
         return 1
-    data = SOURCE_IMAGE.read_bytes()
-    destination_dir = output_directory()
-    destination_dir.mkdir(parents=True, exist_ok=True)
-    destination = destination_dir / "entry.png"
-    shutil.copyfile(SOURCE_IMAGE, destination)
-    problems = gate_problems(data)
-    if problems:
-        size = picture_size(data)
-        facts = "%d bytes" % len(data)
-        if size is not None:
-            facts += ", %dx%d pixels" % size
-        print(
-            "main.py: copied entry.png (%s), but the gate refuses "
-            "it (%d %s):"
-            % (facts, len(problems),
-               "reason" if len(problems) == 1 else "reasons"),
-            file=sys.stderr,
-        )
-        for problem in problems:
-            print("  " + problem, file=sys.stderr)
+    blob = PICTURE.read_bytes()
+    folder = destination_folder()
+    folder.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(PICTURE, folder / "entry.png")
+    notes = limit_violations(blob)
+    if notes:
+        report(blob, notes)
     return 0
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(run())

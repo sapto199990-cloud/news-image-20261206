@@ -1,202 +1,210 @@
-"""Draw the entry image: the world news of Sunday 6 December 2026.
+"""Render entry.png: the world news of Sunday 6 December 2026.
 
-The picture is a one-page news board. A masthead names the day, eight
-panels carry the day's most consequential stories across regions and
-fields, and a footer strip adds three shorter items. Each panel pairs
-a simple pictogram with a headline and two or three lines of fact, so
-a viewer who missed the day can tell what happened from the image
-alone.
+Layout: a masthead naming the day, a two-column grid of eight story
+panels, and a three-item footer strip. Every panel combines a small
+pictogram, a bold headline and a short factual summary, so the day
+can be read from the picture alone.
 
-Stories were chosen from reports published on 6 December 2026
-(Reuters, AP, AFP, Al Jazeera, CNN and regional outlets). Wording
-keeps claims attributed where the day's reporting did: Israel says,
-Iran says, Meta says, partial results.
+The eight lead stories cover Gaza, Ukraine, Pakistan, the Strait of
+Hormuz, the United States, The Gambia, Australia and China. The
+footer adds Papua in Indonesia, the Formula 1 season finale in Abu
+Dhabi, and Gaza's winter floods. Selection follows reports published
+on 6 December 2026; claims stay attributed where the reporting was
+attributed (Israel says, Iran says, partial results).
 
-Run:  python3 build_image.py   (writes entry.png beside this file)
+Usage: python3 build_image.py  ->  writes entry.png beside this file.
+Pillow is needed to build the picture; the submitted program
+(main.py) only copies the finished PNG and needs no third-party code.
 """
 
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
-HERE = Path(__file__).resolve().parent
-OUT = HERE / "entry.png"
+BASE = Path(__file__).resolve().parent
+TARGET = BASE / "entry.png"
 
-W = H = 1024
-BG = (13, 21, 38)
-PANEL = (22, 34, 56)
-PANEL_EDGE = (52, 71, 105)
-INK = (240, 244, 250)
-MUTED = (168, 182, 205)
-FAINT = (120, 138, 168)
+SIZE = 1024
+BACKGROUND = (13, 21, 38)
+CARD = (22, 34, 56)
+CARD_LINE = (52, 71, 105)
+FOOTER_CARD = (18, 27, 46)
+WHITE = (240, 244, 250)
+BODY_TEXT = (168, 182, 205)
+SMALL_TEXT = (120, 138, 168)
+GOLD = (255, 209, 102)
+FLAME = (255, 120, 60)
+WATER = (110, 168, 254)
 
-FONT_DIR = Path("/usr/share/fonts/truetype/dejavu")
-BOLD = str(FONT_DIR / "DejaVuSans-Bold.ttf")
-REGULAR = str(FONT_DIR / "DejaVuSans.ttf")
-# The build machine ships no condensed DejaVu cut, so the small
-# all-caps labels reuse the bold face at a smaller size.
-CONDENSED_BOLD = BOLD
-
-
-def font(path, size):
-    return ImageFont.truetype(path, size)
+DEJAVU = Path("/usr/share/fonts/truetype/dejavu")
+BOLD_PATH = str(DEJAVU / "DejaVuSans-Bold.ttf")
+PLAIN_PATH = str(DEJAVU / "DejaVuSans.ttf")
 
 
-def wrap(draw, text, fnt, max_width):
-    """Split text into lines that fit max_width pixels."""
-    lines = []
-    current = ""
+def typeface(path, points):
+    return ImageFont.truetype(path, points)
+
+
+def lines_for(draw, text, face, limit):
+    """Greedy word wrap: lines of text no wider than limit pixels."""
+    wrapped = []
+    line = ""
     for word in text.split():
-        trial = word if not current else current + " " + word
-        if draw.textlength(trial, font=fnt) <= max_width:
-            current = trial
+        candidate = word if line == "" else line + " " + word
+        if draw.textlength(candidate, font=face) <= limit:
+            line = candidate
         else:
-            if current:
-                lines.append(current)
-            current = word
-    if current:
-        lines.append(current)
-    return lines
+            if line:
+                wrapped.append(line)
+            line = word
+    if line:
+        wrapped.append(line)
+    return wrapped
 
 
-def draw_text_block(draw, x, y, text, fnt, fill, max_width,
-                    line_gap=4, max_lines=None):
-    """Draw wrapped text; return the y just below the block."""
-    lines = wrap(draw, text, fnt, max_width)
-    if max_lines is not None:
-        lines = lines[:max_lines]
-    ascent, descent = fnt.getmetrics()
-    step = ascent + descent + line_gap
-    for line in lines:
-        draw.text((x, y), line, font=fnt, fill=fill)
-        y += step
+def paint_lines(draw, x, y, text, face, colour, limit, gap=2, cap=None):
+    """Draw wrapped text starting at (x, y); return the next free y."""
+    rows = lines_for(draw, text, face, limit)
+    if cap is not None:
+        rows = rows[:cap]
+    rise, drop = face.getmetrics()
+    for row in rows:
+        draw.text((x, y), row, font=face, fill=colour)
+        y += rise + drop + gap
     return y
 
 
-# --- pictograms: one small drawing per panel, in a 76x76 box ---
+# Pictograms. Each draws inside a 76 by 76 box whose top-left corner
+# is (x, y), using the panel accent colour plus shared highlights.
 
-def icon_gaza(d, x, y, c):
-    d.rectangle([x + 8, y + 22, x + 46, y + 72], fill=c)
-    for r in range(3):
+def mark_gaza(d, x, y, accent):
+    d.rectangle([x + 8, y + 22, x + 46, y + 72], fill=accent)
+    for row in range(3):
         for col in range(2):
-            wx = x + 14 + col * 16
-            wy = y + 28 + r * 14
-            d.rectangle([wx, wy, wx + 8, wy + 8], fill=BG)
-    d.polygon([(x + 58, y + 8), (x + 64, y + 24), (x + 78, y + 22),
-               (x + 67, y + 32), (x + 72, y + 46), (x + 60, y + 38),
-               (x + 48, y + 46), (x + 53, y + 32), (x + 42, y + 22),
-               (x + 56, y + 24)], fill=(255, 209, 102))
+            left = x + 14 + col * 16
+            top = y + 28 + row * 14
+            d.rectangle([left, top, left + 8, top + 8], fill=BACKGROUND)
+    burst = [(58, 8), (64, 24), (78, 22), (67, 32), (72, 46), (60, 38),
+             (48, 46), (53, 32), (42, 22), (56, 24)]
+    d.polygon([(x + px, y + py) for px, py in burst], fill=GOLD)
 
 
-def icon_ukraine(d, x, y, c):
-    d.rectangle([x + 6, y + 30, x + 70, y + 44], fill=c)
+def mark_ukraine(d, x, y, accent):
+    d.polygon([(x + 54, y + 2), (x + 66, y + 24), (x + 50, y + 24)],
+              fill=GOLD)
+    d.rectangle([x + 55, y + 24, x + 61, y + 30], fill=FLAME)
+    d.rectangle([x + 6, y + 30, x + 70, y + 44], fill=accent)
     for i in range(4):
-        bx = x + 12 + i * 15
-        d.rectangle([bx, y + 44, bx + 7, y + 56], fill=c)
+        pier = x + 12 + i * 15
+        d.rectangle([pier, y + 44, pier + 7, y + 56], fill=accent)
     for i in range(3):
-        wy = y + 60 + i * 6
-        d.arc([x + 4, wy - 4, x + 34, wy + 6], 0, 180, fill=(110, 168, 254), width=3)
-        d.arc([x + 40, wy - 4, x + 70, wy + 6], 0, 180, fill=(110, 168, 254), width=3)
-    d.polygon([(x + 54, y + 2), (x + 66, y + 24), (x + 50, y + 24)], fill=(255, 209, 102))
-    d.rectangle([x + 55, y + 24, x + 61, y + 30], fill=(255, 120, 60))
+        wave_y = y + 60 + i * 6
+        d.arc([x + 4, wave_y - 4, x + 34, wave_y + 6], 0, 180,
+              fill=WATER, width=3)
+        d.arc([x + 40, wave_y - 4, x + 70, wave_y + 6], 0, 180,
+              fill=WATER, width=3)
 
 
-def icon_pakistan(d, x, y, c):
-    d.polygon([(x + 4, y + 70), (x + 30, y + 24), (x + 48, y + 50),
-               (x + 58, y + 34), (x + 74, y + 70)], fill=c)
-    d.polygon([(x + 24, y + 34), (x + 30, y + 24), (x + 36, y + 34),
-               (x + 30, y + 30)], fill=INK)
-    d.line([(x + 52, y + 58), (x + 68, y + 42)], fill=(255, 209, 102), width=4)
-    d.arc([x + 60, y + 30, x + 80, y + 50], 200, 340, fill=(255, 209, 102), width=4)
+def mark_pakistan(d, x, y, accent):
+    ridge = [(4, 70), (30, 24), (48, 50), (58, 34), (74, 70)]
+    d.polygon([(x + px, y + py) for px, py in ridge], fill=accent)
+    cap = [(24, 34), (30, 24), (36, 34), (30, 30)]
+    d.polygon([(x + px, y + py) for px, py in cap], fill=WHITE)
+    d.line([(x + 52, y + 58), (x + 68, y + 42)], fill=GOLD, width=4)
+    d.arc([x + 60, y + 30, x + 80, y + 50], 200, 340, fill=GOLD, width=4)
 
 
-def icon_hormuz(d, x, y, c):
-    d.polygon([(x + 4, y + 52), (x + 72, y + 52), (x + 64, y + 66),
-               (x + 12, y + 66)], fill=c)
-    d.rectangle([x + 16, y + 42, x + 60, y + 52], fill=c)
-    d.rectangle([x + 56, y + 30, x + 66, y + 42], fill=c)
-    d.polygon([(x + 34, y + 12), (x + 44, y + 26), (x + 40, y + 40),
-               (x + 30, y + 40), (x + 26, y + 26)], fill=(255, 120, 60))
-    d.polygon([(x + 36, y + 24), (x + 41, y + 32), (x + 38, y + 39),
-               (x + 32, y + 39), (x + 30, y + 32)], fill=(255, 209, 102))
-    d.arc([x + 2, y + 66, x + 30, y + 76], 0, 180, fill=(110, 168, 254), width=3)
-    d.arc([x + 44, y + 66, x + 72, y + 76], 0, 180, fill=(110, 168, 254), width=3)
+def mark_hormuz(d, x, y, accent):
+    hull = [(4, 52), (72, 52), (64, 66), (12, 66)]
+    d.polygon([(x + px, y + py) for px, py in hull], fill=accent)
+    d.rectangle([x + 16, y + 42, x + 60, y + 52], fill=accent)
+    d.rectangle([x + 56, y + 30, x + 66, y + 42], fill=accent)
+    outer = [(34, 12), (44, 26), (40, 40), (30, 40), (26, 26)]
+    d.polygon([(x + px, y + py) for px, py in outer], fill=FLAME)
+    inner = [(36, 24), (41, 32), (38, 39), (32, 39), (30, 32)]
+    d.polygon([(x + px, y + py) for px, py in inner], fill=GOLD)
+    d.arc([x + 2, y + 66, x + 30, y + 76], 0, 180, fill=WATER, width=3)
+    d.arc([x + 44, y + 66, x + 72, y + 76], 0, 180, fill=WATER, width=3)
 
 
-def icon_usa(d, x, y, c):
-    d.polygon([(x + 38, y + 6), (x + 72, y + 24), (x + 4, y + 24)], fill=c)
+def mark_usa(d, x, y, accent):
+    d.polygon([(x + 38, y + 6), (x + 72, y + 24), (x + 4, y + 24)],
+              fill=accent)
     for i in range(4):
-        cx = x + 10 + i * 16
-        d.rectangle([cx, y + 28, cx + 7, y + 62], fill=c)
-    d.rectangle([x + 4, y + 66, x + 72, y + 72], fill=c)
-    d.ellipse([x + 33, y + 13, x + 43, y + 23], fill=BG)
+        column = x + 10 + i * 16
+        d.rectangle([column, y + 28, column + 7, y + 62], fill=accent)
+    d.rectangle([x + 4, y + 66, x + 72, y + 72], fill=accent)
+    d.ellipse([x + 33, y + 13, x + 43, y + 23], fill=BACKGROUND)
 
 
-def icon_gambia(d, x, y, c):
-    d.rectangle([x + 16, y + 30, x + 60, y + 72], fill=c)
-    d.ellipse([x + 16, y + 22, x + 60, y + 38], fill=c)
-    d.ellipse([x + 24, y + 26, x + 52, y + 34], fill=BG)
-    d.ellipse([x + 52, y + 6, x + 66, y + 20], fill=(255, 209, 102))
-    d.arc([x + 48, y + 2, x + 70, y + 24], 300, 60, fill=(255, 209, 102), width=2)
-    d.rectangle([x + 16, y + 46, x + 60, y + 52], fill=BG)
-    d.rectangle([x + 16, y + 58, x + 60, y + 63], fill=BG)
+def mark_gambia(d, x, y, accent):
+    d.rectangle([x + 16, y + 30, x + 60, y + 72], fill=accent)
+    d.ellipse([x + 16, y + 22, x + 60, y + 38], fill=accent)
+    d.ellipse([x + 24, y + 26, x + 52, y + 34], fill=BACKGROUND)
+    d.ellipse([x + 52, y + 6, x + 66, y + 20], fill=GOLD)
+    d.arc([x + 48, y + 2, x + 70, y + 24], 300, 60, fill=GOLD, width=2)
+    d.rectangle([x + 16, y + 46, x + 60, y + 52], fill=BACKGROUND)
+    d.rectangle([x + 16, y + 58, x + 60, y + 63], fill=BACKGROUND)
 
 
-def icon_australia(d, x, y, c):
+def mark_australia(d, x, y, accent):
     d.rounded_rectangle([x + 22, y + 6, x + 54, y + 72], radius=7,
-                        outline=c, width=4)
-    d.line([(x + 34, y + 64), (x + 42, y + 64)], fill=c, width=3)
-    d.text((x + 27, y + 22), "16+", font=font(BOLD, 19), fill=INK)
-    d.line([(x + 14, y + 62), (x + 62, y + 14)], fill=(239, 71, 111), width=5)
+                        outline=accent, width=4)
+    d.line([(x + 34, y + 64), (x + 42, y + 64)], fill=accent, width=3)
+    d.text((x + 27, y + 22), "16+", font=typeface(BOLD_PATH, 19),
+           fill=WHITE)
+    d.line([(x + 14, y + 62), (x + 62, y + 14)], fill=(239, 71, 111),
+           width=5)
 
 
-def icon_china(d, x, y, c):
-    d.pieslice([x + 4, y + 14, x + 72, y + 82], 180, 360, fill=c)
-    d.rectangle([x + 4, y + 48, x + 72, y + 72], fill=c)
-    d.pieslice([x + 16, y + 28, x + 60, y + 72], 180, 360, fill=BG)
-    d.rectangle([x + 16, y + 50, x + 60, y + 72], fill=BG)
-    d.polygon([(x + 38, y + 34), (x + 47, y + 48), (x + 43, y + 60),
-               (x + 33, y + 60), (x + 30, y + 48)], fill=(255, 120, 60))
-    d.polygon([(x + 39, y + 46), (x + 43, y + 53), (x + 40, y + 59),
-               (x + 35, y + 59), (x + 33, y + 53)], fill=(255, 209, 102))
+def mark_china(d, x, y, accent):
+    d.pieslice([x + 4, y + 14, x + 72, y + 82], 180, 360, fill=accent)
+    d.rectangle([x + 4, y + 48, x + 72, y + 72], fill=accent)
+    d.pieslice([x + 16, y + 28, x + 60, y + 72], 180, 360,
+               fill=BACKGROUND)
+    d.rectangle([x + 16, y + 50, x + 60, y + 72], fill=BACKGROUND)
+    outer = [(38, 34), (47, 48), (43, 60), (33, 60), (30, 48)]
+    d.polygon([(x + px, y + py) for px, py in outer], fill=FLAME)
+    inner = [(39, 46), (43, 53), (40, 59), (35, 59), (33, 53)]
+    d.polygon([(x + px, y + py) for px, py in inner], fill=GOLD)
 
 
-PANELS = [
-    ("GAZA · MIDDLE EAST", (228, 87, 46), icon_gaza,
+STORIES = [
+    ("GAZA · MIDDLE EAST", (228, 87, 46), mark_gaza,
      "Hamas military chief killed",
      "Israel says an overnight strike killed Nafez Sabih, 5th "
      "Qassam chief since 2023. Hospital: 6 dead, incl. 2 children."),
-    ("UKRAINE · EUROPE", (242, 193, 78), icon_ukraine,
+    ("UKRAINE · EUROPE", (242, 193, 78), mark_ukraine,
      "12 killed; Dnipro dam hit",
      "Russian missiles and drones hit Kyiv and the Kaniv dam; "
      "its road closed. 25 cruise missiles, 123 drones launched."),
-    ("PAKISTAN · ASIA", (123, 196, 127), icon_pakistan,
+    ("PAKISTAN · ASIA", (123, 196, 127), mark_pakistan,
      "8 hostages killed at mine",
      "Militants seized Barrick's Reko Diq copper-gold camp; "
      "8 hostages died, incl. 3 foreigners. Work halted."),
-    ("HORMUZ · ENERGY", (255, 140, 66), icon_hormuz,
+    ("HORMUZ · ENERGY", (255, 140, 66), mark_hormuz,
      "Iran: 5 tankers burn",
      "Tehran says 5 oil tankers exploded during ship-to-ship "
      "transfers. UKMTO reports vessels struck off the UAE."),
-    ("UNITED STATES · JUSTICE", (110, 168, 254), icon_usa,
+    ("UNITED STATES · JUSTICE", (110, 168, 254), mark_usa,
      "First military execution since 1961",
      "A firing squad executed Nidal Hasan at Fort Hood, Texas, "
      "for the 2009 shooting that killed 13."),
-    ("THE GAMBIA · AFRICA", (255, 209, 102), icon_gambia,
+    ("THE GAMBIA · AFRICA", (255, 209, 102), mark_gambia,
      "Marble vote: Barrow leads",
      "Voters drop marbles into candidate drums. Partial "
      "count: Barrow ~50%, Darboe ~28%."),
-    ("AUSTRALIA · TECH", (78, 205, 196), icon_australia,
+    ("AUSTRALIA · TECH", (78, 205, 196), mark_australia,
      "1.5M teen accounts barred",
      "Meta blocked 1,536,000 under-16 Facebook and Instagram "
      "accounts in year one of the world-first ban."),
-    ("CHINA · DISASTER", (239, 71, 111), icon_china,
+    ("CHINA · DISASTER", (239, 71, 111), mark_china,
      "Tunnel fire kills 26",
      "A truck fire in Fujian's Jikeng tunnel trapped a bus; "
      "26 died. Beijing ordered a State Council probe."),
 ]
 
-FOOTER = [
+BRIEFS = [
     ("INDONESIA", "Papua unrest toll reaches 62; 11,111 displaced, "
                   "police reinforcements sent."),
     ("SPORT · ABU DHABI", "F1 finale: Isack Hadjar takes his maiden "
@@ -205,17 +213,20 @@ FOOTER = [
                     "affected, another storm due."),
 ]
 
+SOURCE_LINE = ("As reported on 6 December 2026 · Reuters · AP · AFP · "
+               "Al Jazeera · CNN · UKMTO · Meta")
 
-def draw_masthead(d):
+
+def masthead(d):
     d.text((24, 18), "SUNDAY · WORLD NEWS IN ONE PICTURE",
-           font=font(CONDENSED_BOLD, 17), fill=(255, 209, 102))
+           font=typeface(BOLD_PATH, 17), fill=GOLD)
     d.text((24, 40), "THE WORLD ON 6 DECEMBER 2026",
-           font=font(BOLD, 41), fill=INK)
-    d.text((24, 92), "Eight stories that defined the day — war, energy, "
-                     "justice, elections, tech and disaster",
-           font=font(REGULAR, 17), fill=MUTED)
-    d.line([(24, 122), (1000, 122)], fill=(255, 209, 102), width=3)
-    # dotted globe hint at top right
+           font=typeface(BOLD_PATH, 41), fill=WHITE)
+    d.text((24, 92),
+           "Eight stories that defined the day — war, energy, "
+           "justice, elections, tech and disaster",
+           font=typeface(PLAIN_PATH, 17), fill=BODY_TEXT)
+    d.line([(24, 122), (1000, 122)], fill=GOLD, width=3)
     for row in range(4):
         for col in range(9):
             cx = 836 + col * 18 + (9 if row % 2 else 0)
@@ -224,59 +235,60 @@ def draw_masthead(d):
                 d.ellipse([cx, cy, cx + 5, cy + 5], fill=(70, 95, 140))
 
 
-def draw_panel(d, x, y, w, h, region, accent, icon, headline, body):
+def story_card(d, x, y, w, h, region, accent, mark, headline, body):
     d.rounded_rectangle([x, y, x + w, y + h], radius=12,
-                        fill=PANEL, outline=PANEL_EDGE, width=1)
+                        fill=CARD, outline=CARD_LINE, width=1)
     d.rounded_rectangle([x, y, x + w, y + 10], radius=5, fill=accent)
     d.rectangle([x, y + 6, x + w, y + 10], fill=accent)
-    d.text((x + 16, y + 17), region, font=font(CONDENSED_BOLD, 17),
+    d.text((x + 16, y + 17), region, font=typeface(BOLD_PATH, 17),
            fill=accent)
-    icon(d, x + 14, y + 52, accent)
-    text_x = x + 104
-    text_w = w - 104 - 16
-    next_y = draw_text_block(d, text_x, y + 40, headline,
-                             font(BOLD, 27), INK, text_w,
-                             line_gap=2, max_lines=2)
-    draw_text_block(d, text_x, next_y + 5, body, font(REGULAR, 15),
-                    MUTED, text_w, line_gap=2, max_lines=3)
+    mark(d, x + 14, y + 52, accent)
+    text_left = x + 104
+    text_span = w - 104 - 16
+    below = paint_lines(d, text_left, y + 40, headline,
+                        typeface(BOLD_PATH, 27), WHITE, text_span,
+                        gap=2, cap=2)
+    paint_lines(d, text_left, below + 5, body,
+                typeface(PLAIN_PATH, 15), BODY_TEXT, text_span,
+                gap=2, cap=3)
 
 
-def draw_footer(d, y):
-    col_w = (1000 - 24 - 24) / 3
-    for i, (label, text) in enumerate(FOOTER):
-        x = 24 + i * (col_w + 12)
-        d.rounded_rectangle([x, y, x + col_w, y + 84], radius=10,
-                            fill=(18, 27, 46), outline=PANEL_EDGE, width=1)
-        d.text((x + 12, y + 9), label, font=font(CONDENSED_BOLD, 15),
-               fill=(255, 209, 102))
-        draw_text_block(d, x + 12, y + 32, text, font(REGULAR, 14),
-                        MUTED, col_w - 24, line_gap=2, max_lines=3)
-    d.text((24, y + 92),
-           "As reported on 6 December 2026 · Reuters · AP · AFP · "
-           "Al Jazeera · CNN · UKMTO · Meta",
-           font=font(REGULAR, 12), fill=FAINT)
+def footer_strip(d, top_y):
+    column_span = (1000 - 24 - 24) / 3
+    for index, (label, text) in enumerate(BRIEFS):
+        left = 24 + index * (column_span + 12)
+        d.rounded_rectangle([left, top_y, left + column_span, top_y + 84],
+                            radius=10, fill=FOOTER_CARD,
+                            outline=CARD_LINE, width=1)
+        d.text((left + 12, top_y + 9), label,
+               font=typeface(BOLD_PATH, 15), fill=GOLD)
+        paint_lines(d, left + 12, top_y + 32, text,
+                    typeface(PLAIN_PATH, 14), BODY_TEXT,
+                    column_span - 24, gap=2, cap=3)
+    d.text((24, top_y + 92), SOURCE_LINE,
+           font=typeface(PLAIN_PATH, 12), fill=SMALL_TEXT)
 
 
-def main():
-    img = Image.new("RGB", (W, H), BG)
-    d = ImageDraw.Draw(img)
-    draw_masthead(d)
-    margin = 24
-    gutter = 10
-    panel_w = (W - 2 * margin - gutter) // 2
-    top = 130
-    footer_y = H - margin - 84 - 22
-    panel_h = (footer_y - gutter - top - 3 * gutter) // 4
-    for i, panel in enumerate(PANELS):
-        col = i % 2
-        row = i // 2
-        x = margin + col * (panel_w + gutter)
-        y = top + row * (panel_h + gutter)
-        draw_panel(d, x, y, panel_w, panel_h, *panel)
-    draw_footer(d, footer_y)
-    img.save(OUT, format="PNG", optimize=True)
-    print("wrote %s (%d bytes)" % (OUT, OUT.stat().st_size))
+def render():
+    canvas = Image.new("RGB", (SIZE, SIZE), BACKGROUND)
+    brush = ImageDraw.Draw(canvas)
+    masthead(brush)
+    edge = 24
+    gap = 10
+    card_w = (SIZE - 2 * edge - gap) // 2
+    grid_top = 130
+    strip_top = SIZE - edge - 84 - 22
+    card_h = (strip_top - gap - grid_top - 3 * gap) // 4
+    for index, story in enumerate(STORIES):
+        column = index % 2
+        row = index // 2
+        left = edge + column * (card_w + gap)
+        top = grid_top + row * (card_h + gap)
+        story_card(brush, left, top, card_w, card_h, *story)
+    footer_strip(brush, strip_top)
+    canvas.save(TARGET, format="PNG", optimize=True)
+    print("wrote %s (%d bytes)" % (TARGET, TARGET.stat().st_size))
 
 
 if __name__ == "__main__":
-    main()
+    render()
