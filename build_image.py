@@ -10,7 +10,8 @@ Hormuz, the United States, The Gambia, Australia and China. The
 footer adds Papua in Indonesia, the Formula 1 season finale in Abu
 Dhabi, and Gaza's winter floods. Selection follows reports published
 on 6 December 2026; claims stay attributed where the reporting was
-attributed (Israel says, Iran says, partial results).
+attributed (Israel says, Iran says), and results that were declared
+final that day are given as final.
 
 Usage: python3 build_image.py  ->  writes entry.png beside this file.
 Pillow is needed to build the picture; the submitted program
@@ -191,9 +192,9 @@ STORIES = [
      "A firing squad executed Nidal Hasan at Fort Hood, Texas, "
      "for the 2009 shooting that killed 13."),
     ("THE GAMBIA · AFRICA", (255, 209, 102), mark_gambia,
-     "Marble vote: Barrow leads",
-     "Voters drop marbles into candidate drums. Partial "
-     "count: Barrow ~50%, Darboe ~28%."),
+     "Barrow wins third term",
+     "Marble vote final: Barrow 39.25% (309,774) beats "
+     "Darboe 34.50% (272,222)."),
     ("AUSTRALIA · TECH", (78, 205, 196), mark_australia,
      "1.5M teen accounts barred",
      "Meta blocked 1,536,000 under-16 Facebook and Instagram "
@@ -207,14 +208,14 @@ STORIES = [
 BRIEFS = [
     ("INDONESIA", "Papua unrest toll reaches 62; 11,111 displaced, "
                   "police reinforcements sent."),
-    ("SPORT · ABU DHABI", "F1 finale: Isack Hadjar takes his maiden "
-                          "pole; Antonelli already champion."),
+    ("SPORT · ABU DHABI", "Verstappen wins Abu Dhabi finale from "
+                          "Piastri and Antonelli; Hadjar P8."),
     ("GAZA WINTER", "Storms flood 103,630 tents; 220,000 displaced "
                     "affected, another storm due."),
 ]
 
 SOURCE_LINE = ("As reported on 6 December 2026 · Reuters · AP · AFP · "
-               "Al Jazeera · CNN · UKMTO · Meta")
+               "Al Jazeera · CNN · UKMTO · Meta · F1.com")
 
 
 def masthead(d):

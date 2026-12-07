@@ -26,16 +26,17 @@ The eight lead stories:
   ship-to-ship transfers in the strait.
 - **United States** — the first US military execution since 1961:
   Nidal Hasan, by firing squad at Fort Hood.
-- **The Gambia** — a marble-ballot election count with President
-  Adama Barrow ahead on partial results.
+- **The Gambia** — President Adama Barrow re-elected for a third
+  term in the marble-ballot vote: 39.25% to Ousainou Darboe's
+  34.50% in the IEC's final declaration.
 - **Australia** — Meta reported 1,536,000 under-16 accounts barred
   in the first year of the social-media ban.
 - **China** — a truck fire in Fujian's Jikeng tunnel killed 26.
 
-The footer covers Papua's unrest toll in Indonesia, the Formula 1
-season finale in Abu Dhabi, and winter storms flooding Gaza's tent
-camps. Claims stay attributed where the day's reporting was
-attributed: Israel says, Iran says, partial results.
+The footer covers Papua's unrest toll in Indonesia, Max
+Verstappen's win in the Formula 1 season finale in Abu Dhabi, and
+winter storms flooding Gaza's tent camps. Claims stay attributed
+where the day's reporting was attributed: Israel says, Iran says.
 
 ## Running it
 
